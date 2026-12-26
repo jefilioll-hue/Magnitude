@@ -67,14 +67,16 @@ function applyPatch(){
   const pf=path.join(DIR,'patch.bin'); if(!process.env.PATCH_KEY||!fs.existsSync(pf))return console.log('patch: aucun');
   const f=fs.readFileSync(pf),d=crypto.createDecipheriv('aes-256-gcm',Buffer.from(process.env.PATCH_KEY,'base64url'),f.subarray(0,12));
   d.setAuthTag(f.subarray(f.length-16));
-  const ed=JSON.parse(Buffer.concat([d.update(f.subarray(12,f.length-16)),d.final()]).toString('utf8'));
-  const p=path.join(ROOT,'index.html'),b=fs.readFileSync(p),at=[];
-  for(let k=0;k<ed.length;k++){ const o=Buffer.from(ed[k][0]),i=b.indexOf(o);
-    if(i<0||b.indexOf(o,i+1)>=0)return console.log('patch: ignoré, passage',k,i<0?'absent':'en double');
-    at.push([i,i+o.length,Buffer.from(ed[k][1])]); }
-  at.sort((x,y)=>x[0]-y[0]); const out=[]; let pos=0;
-  for(const [i,j,n] of at){ if(i<pos)return console.log('patch: ignoré, passages superposés'); out.push(b.subarray(pos,i),n); pos=j; }
-  out.push(b.subarray(pos)); fs.writeFileSync(p+'.tmp',Buffer.concat(out)); fs.renameSync(p+'.tmp',p); console.log('patch: appliqué',ed.length);
+  const stages=JSON.parse(Buffer.concat([d.update(f.subarray(12,f.length-16)),d.final()]).toString('utf8')).stages;
+  const p=path.join(ROOT,'index.html'); let b=fs.readFileSync(p);
+  for(let q=0;q<stages.length;q++){ const at=[],ed=stages[q];
+    for(let k=0;k<ed.length;k++){ const o=Buffer.from(ed[k][0]),i=b.indexOf(o);
+      if(i<0||b.indexOf(o,i+1)>=0)return console.log('patch: ignoré, étape',q,'passage',k,i<0?'absent':'en double');
+      at.push([i,i+o.length,Buffer.from(ed[k][1])]); }
+    at.sort((x,y)=>x[0]-y[0]); const out=[]; let pos=0;
+    for(const [i,j,n] of at){ if(i<pos)return console.log('patch: ignoré, passages superposés, étape',q); out.push(b.subarray(pos,i),n); pos=j; }
+    out.push(b.subarray(pos)); b=Buffer.concat(out); }
+  fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); console.log('patch: appliqué, étapes',stages.length);
 }
 function addAppHead(){
   const p=path.join(ROOT,'index.html'),b=fs.readFileSync(p),t=b.subarray(0,4096).toString('latin1');

@@ -63,23 +63,23 @@ function noteFail(ip){const now=Date.now(); const a=fails.get(ip)||[];a.push(now
 const APPHEAD='<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#2c4a7c"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">';
 const MANIFEST=JSON.stringify({id:'/',name:'Arbre de famille',short_name:'Arbre',lang:'fr',start_url:'/',scope:'/',display:'standalone',background_color:'#eef0f4',theme_color:'#2c4a7c',icons:[192,512].flatMap(n=>['any','maskable'].map(purpose=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose})))});
 const ICONS={'/icon-192.png':fs.readFileSync(path.join(DIR,'icon-192.png')),'/icon-512.png':fs.readFileSync(path.join(DIR,'icon-512.png'))};
-// Retouches de la page (patch.bin, chiffré avec PATCH_KEY). Tout ou rien : si un passage n'est pas trouvé une seule fois, la page reste telle quelle.
+// Retouches de la page (patch.bin, chiffré avec PATCH_KEY). Étape par étape : si un passage n'est pas trouvé une seule fois, on garde les étapes précédentes.
 function applyPatch(){
   const pf=path.join(DIR,'patch.bin'); if(!process.env.PATCH_KEY||!fs.existsSync(pf))return console.log('patch: aucun');
   const f=fs.readFileSync(pf),d=crypto.createDecipheriv('aes-256-gcm',Buffer.from(process.env.PATCH_KEY,'base64url'),f.subarray(0,12));
   d.setAuthTag(f.subarray(f.length-16));
   const pk=JSON.parse(Buffer.concat([d.update(f.subarray(12,f.length-16)),d.final()]).toString('utf8')),stages=pk.stages;
   const p=path.join(ROOT,'index.html'); let b=fs.readFileSync(p);
-  for(let q=0;q<stages.length;q++){ const at=[],ed=stages[q];
+  let done=0; stage: for(let q=0;q<stages.length;q++){ const at=[],ed=stages[q];
     for(let k=0;k<ed.length;k++){ const o=Buffer.from(ed[k][0]),i=b.indexOf(o);
       if(i<0&&ed[k][2])continue; // retouche facultative : passage déjà absent
-      if(i<0||b.indexOf(o,i+1)>=0)return console.log('patch: ignoré, étape',q,'passage',k,i<0?'absent':'en double');
+      if(i<0||b.indexOf(o,i+1)>=0){ console.log('patch: arrêt, étape',q,'passage',k,i<0?'absent':'en double'); break stage; }
       at.push([i,i+o.length,Buffer.from(ed[k][1])]); }
     at.sort((x,y)=>x[0]-y[0]); const out=[]; let pos=0;
-    for(const [i,j,n] of at){ if(i<pos)return console.log('patch: ignoré, passages superposés, étape',q); out.push(b.subarray(pos,i),n); pos=j; }
-    out.push(b.subarray(pos)); b=Buffer.concat(out); }
+    for(const [i,j,n] of at){ if(i<pos){ console.log('patch: arrêt, passages superposés, étape',q); break stage; } out.push(b.subarray(pos,i),n); pos=j; }
+    out.push(b.subarray(pos)); b=Buffer.concat(out); done++; }
   for(const n of Object.keys(pk.files||{}))if(/^[\w-]+\.js$/.test(n))fs.writeFileSync(path.join(ROOT,n),pk.files[n]);
-  fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); console.log('patch: appliqué, étapes',stages.length);
+  fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); console.log('patch: appliqué, étapes',done,'sur',stages.length);
 }
 function addAppHead(){
   const HD=APPHEAD+(BOITE.on?'<meta name="envoi" content="1">':'');

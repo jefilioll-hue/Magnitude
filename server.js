@@ -72,6 +72,7 @@ function applyPatch(){
   const p=path.join(ROOT,'index.html'); let b=fs.readFileSync(p);
   for(let q=0;q<stages.length;q++){ const at=[],ed=stages[q];
     for(let k=0;k<ed.length;k++){ const o=Buffer.from(ed[k][0]),i=b.indexOf(o);
+      if(i<0&&ed[k][2])continue; // retouche facultative : passage déjà absent
       if(i<0||b.indexOf(o,i+1)>=0)return console.log('patch: ignoré, étape',q,'passage',k,i<0?'absent':'en double');
       at.push([i,i+o.length,Buffer.from(ed[k][1])]); }
     at.sort((x,y)=>x[0]-y[0]); const out=[]; let pos=0;

@@ -58,15 +58,28 @@ function ipOf(req){const x=(req.headers['x-forwarded-for']||'').split(',').map(s
 function limited(ip){const now=Date.now(); if(now<lockUntil)return true; const a=(fails.get(ip)||[]).filter(t=>now-t<15*60e3); fails.set(ip,a); return a.length>=5;}
 function noteFail(ip){const now=Date.now(); const a=fails.get(ip)||[];a.push(now);fails.set(ip,a); gFails=gFails.filter(t=>now-t<15*60e3);gFails.push(now); if(gFails.length>=30)lockUntil=now+15*60e3;}
 
+// Mode application (écran d'accueil) : manifeste et icônes, sans aucun nom de famille
+const APPHEAD='<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#2c4a7c"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">';
+const MANIFEST=JSON.stringify({id:'/',name:'Arbre de famille',short_name:'Arbre',lang:'fr',start_url:'/',scope:'/',display:'standalone',background_color:'#eef0f4',theme_color:'#2c4a7c',icons:[192,512].flatMap(n=>['any','maskable'].map(purpose=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose})))});
+const ICONS={'/icon-192.png':fs.readFileSync(path.join(DIR,'icon-192.png')),'/icon-512.png':fs.readFileSync(path.join(DIR,'icon-512.png'))};
+function addAppHead(){
+  const p=path.join(ROOT,'index.html'),b=fs.readFileSync(p),t=b.subarray(0,4096).toString('latin1');
+  const m=/<head(\s[^>]*)?>/i.exec(t)||/^\s*<!doctype[^>]*>(\s*<html[^>]*>)?/i.exec(t),i=m?m.index+m[0].length:0; // doit être dans <head> pour que Chrome le lise
+  const fd=fs.openSync(p,'w');
+  try{fs.writeSync(fd,b.subarray(0,i));fs.writeSync(fd,APPHEAD);let o=i;while(o<b.length)o+=fs.writeSync(fd,b,o,b.length-o);}finally{fs.closeSync(fd);}
+}
+
 const HEAD={'X-Robots-Tag':'noindex, nofollow, noarchive, nosnippet','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Cache-Control':'private, no-store'};
 function send(res,code,body,type,extra){res.writeHead(code,Object.assign({},HEAD,{'Content-Type':type||'text/html; charset=utf-8'},extra||{}));res.end(body);}
-function loginPage(msg){return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><title>Accès privé</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#eef0f4;font:17px system-ui,sans-serif;color:#1c2a44}form{background:#fff;padding:28px;border-radius:16px;box-shadow:0 6px 30px rgba(0,0,0,.12);width:min(88vw,360px)}h1{font:600 20px Georgia,serif;margin:0 0 16px}input{width:100%;box-sizing:border-box;padding:13px;font-size:17px;border:1px solid #b9c1d1;border-radius:10px;margin-bottom:12px}button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;background:#2c4a7c;color:#fff}p{color:#b3261e;margin:0 0 10px;font-size:15px}</style></head><body><form method="post" action="/login"><h1>Arbre de famille</h1>${msg?'<p>'+msg+'</p>':''}<input type="password" name="pw" placeholder="Mot de passe" autocomplete="current-password" autofocus required><button>Entrer</button></form></body></html>`;}
+function loginPage(msg){return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive">${APPHEAD}<title>Accès privé</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#eef0f4;font:17px system-ui,sans-serif;color:#1c2a44}form{background:#fff;padding:28px;border-radius:16px;box-shadow:0 6px 30px rgba(0,0,0,.12);width:min(88vw,360px)}h1{font:600 20px Georgia,serif;margin:0 0 16px}input{width:100%;box-sizing:border-box;padding:13px;font-size:17px;border:1px solid #b9c1d1;border-radius:10px;margin-bottom:12px}button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;background:#2c4a7c;color:#fff}p{color:#b3261e;margin:0 0 10px;font-size:15px}</style></head><body><form method="post" action="/login"><h1>Arbre de famille</h1>${msg?'<p>'+msg+'</p>':''}<input type="password" name="pw" placeholder="Mot de passe" autocomplete="current-password" autofocus required><button>Entrer</button></form></body></html>`;}
 function readBody(req,cb){let b='';req.on('data',c=>{b+=c;if(b.length>2048)req.destroy();});req.on('end',()=>cb(b));}
 
 http.createServer((req,res)=>{
   const u=(req.url||'/').split('?')[0];
   if(u==='/healthz')return send(res,200,'ok','text/plain');
   if(u==='/robots.txt')return send(res,200,'User-agent: *\nDisallow: /\n','text/plain');
+  if(u==='/manifest.webmanifest')return send(res,200,MANIFEST,'application/manifest+json');
+  if(ICONS[u])return send(res,200,ICONS[u],'image/png',{'Cache-Control':'public, max-age=86400'});
   if(u==='/login'&&req.method==='POST'){
     const ip=ipOf(req);
     if(limited(ip))return send(res,429,loginPage('Trop d’essais. Réessaie dans 15 minutes.'));
@@ -96,4 +109,4 @@ http.createServer((req,res)=>{
     fs.createReadStream(p).pipe(res);
   });
 }).listen(PORT,'0.0.0.0',()=>console.log('listening',PORT));
-extract().then(()=>{ready=true;console.log('ready');}).catch(e=>{failed=true;console.error('extract failed',e.message);});
+extract().then(()=>{addAppHead();ready=true;console.log('ready');}).catch(e=>{failed=true;console.error('extract failed',e.message);});

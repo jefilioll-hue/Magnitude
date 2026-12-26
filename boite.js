@@ -43,14 +43,21 @@ module.exports=function(secret,send){
     if(u==='/boite/envoi'&&P){
       const now=Date.now(); sent=sent.filter(t=>now-t<3600e3); if(sent.length>=60)return J(429,{ok:false}); const m=await body(req,7e6);
       if(!ID.test(m.id||''))return J(400,{ok:false}); const S=(v,n)=>typeof v==='string'?v.slice(0,n):'';
-      const o={id:m.id,at:now,from:S(m.from,80),kind:m.kind==='idee'?'idee':'souvenir',about:S(m.about,60),aboutName:S(m.aboutName,120),text:S(m.text,8000),audio:/^data:audio\/[\w.+-]+(;[\w=.-]+)*;base64,[A-Za-z0-9+/=]+$/.test(m.audio||'')?m.audio:'',dur:+m.dur||0,photos:(Array.isArray(m.photos)?m.photos:[]).filter(x=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x)).slice(0,5)};
+      const o={id:m.id,at:now,from:S(m.from,80),kind:['idee','photo'].includes(m.kind)?m.kind:'souvenir',about:S(m.about,60),aboutName:S(m.aboutName,120),text:S(m.text,8000),audio:/^data:audio\/[\w.+-]+(;[\w=.-]+)*;base64,[A-Za-z0-9+/=]+$/.test(m.audio||'')?m.audio:'',dur:+m.dur||0,photos:(Array.isArray(m.photos)?m.photos:[]).filter(x=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x)).slice(0,5)};
       if(!o.text&&!o.audio&&!o.photos.length)return J(400,{ok:false}); sent.push(now);
       if(await kv('SISMEMBER','lus',o.id))return J(200,{ok:true});
       const old=await kv('EXISTS','msg:'+o.id); const v=JSON.stringify(o); for(let k=0;;k++){ try{ await kv('SET','msg:'+o.id,v,'EX',TTL); break; }catch(e){ if(k<20&&/OOM/.test(e.message)&&await room())continue; if(/OOM/.test(e.message))return J(507,{ok:false}); throw e; } }
       await kv('ZADD','idx',now,o.id); J(200,{ok:true}); if(!old)notify().catch(e=>console.error('notification',e.message)); return; }
     if(u==='/boite/etat'&&P){ const m=await body(req,2e4),out={}; for(const id of (Array.isArray(m.ids)?m.ids:[]).filter(x=>ID.test(x)).slice(0,40)) out[id]=await kv('SISMEMBER','lus',id)?'lu':await kv('EXISTS','msg:'+id)?'recu':'absent'; return J(200,out); }
     if(u==='/boite/code'&&P){ const now=Date.now(); bad=bad.filter(t=>now-t<900e3); if(bad.length>=8)return J(429,{ok:false}); const m=await body(req,2e3); const h=x=>crypto.createHash('sha256').update(String(x)).digest(); if(!CODE||!crypto.timingSafeEqual(h((m.code||'').replace(/\s/g,'')),h(CODE))){ bad.push(now); return J(403,{ok:false}); } const e=now+400*24*3600e3; return J(200,{ok:true},{'Set-Cookie':`b=${tok(String(e))}; Max-Age=${400*24*3600}; Path=/; HttpOnly; Secure; SameSite=Lax`}); }
+    // photos à identifier : visibles par la famille, publiées par le propriétaire
+    if(u==='/boite/photos'){ const l=(await kv('ZREVRANGE','phidx','0','-1')).map(str),out=[]; for(const id of l){ const v=await kv('GET','phm:'+id); if(v&&await kv('EXISTS','phi:'+id))out.push(JSON.parse(str(v))); } return J(200,out); }
+    const pi=/^\/boite\/photo\/([a-z0-9-]{8,40})$/.exec(u); if(pi){ const v=await kv('GET','phi:'+pi[1]); return v?send(res,200,v,'image/jpeg',{'Cache-Control':'private, max-age=86400'}):J(404,{ok:false}); }
     if(!owner(req))return J(403,{ok:false});
+    if(u==='/boite/photo'&&P){ const m=await body(req,3e6); if(!ID.test(m.id||''))return J(400,{ok:false}); const g=/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(m.img||''), n=await kv('ZCARD','phidx'), has=await kv('EXISTS','phi:'+m.id);
+      if(!has&&!g)return J(400,{ok:false}); if(!has&&n>=20)return J(409,{ok:false,plein:true}); if(g)await kv('SET','phi:'+m.id,Buffer.from(g[1],'base64'));
+      await kv('SET','phm:'+m.id,JSON.stringify({id:m.id,at:+m.at||Date.now(),q:String(m.q||'').slice(0,300),rep:String(m.rep||'').slice(0,300)})); await kv('ZADD','phidx',+m.at||Date.now(),m.id); return J(200,{ok:true}); }
+    if(u==='/boite/photo-sup'&&P){ const m=await body(req,2e3); if(!ID.test(m.id||''))return J(400,{ok:false}); await kv('DEL','phi:'+m.id,'phm:'+m.id); await kv('ZREM','phidx',m.id); return J(200,{ok:true}); }
     if(u==='/boite/liste'){ const l=(await kv('ZRANGE','idx','0','-1')).map(str),out=[]; for(const id of l){ if(await kv('EXISTS','msg:'+id))out.push(id); else await kv('ZREM','idx',id); } return J(200,{ids:out,cle:vpub}); }
     const g=/^\/boite\/m\/([a-z0-9-]{8,40})$/.exec(u); if(g){ const v=await kv('GET','msg:'+g[1]); return v?send(res,200,v,'application/json'):J(404,{ok:false}); }
     if(u==='/boite/lus'&&P){ const m=await body(req,2e4); for(const id of (Array.isArray(m.ids)?m.ids:[]).filter(x=>ID.test(x)).slice(0,100)){ await kv('SADD','lus',id); if(m.effacer){ await kv('DEL','msg:'+id); await kv('ZREM','idx',id); } } return J(200,{ok:true}); }

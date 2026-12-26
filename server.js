@@ -113,6 +113,13 @@ http.createServer((req,res)=>{
       noteFail(ip); send(res,401,loginPage('Mot de passe incorrect.'));
     });
   }
+  // choix « qui es-tu » : gardé dans un cookie, le stockage local du téléphone étant effacé au bout de quelques jours
+  if(u.startsWith('/moi')){
+    if(!authed(req))return send(res,401,'{"ok":false}','application/json');
+    const k=(new URL(u,'http://x').searchParams.get('k')||'').slice(0,64);
+    if(!/^[\w-]+$/.test(k))return send(res,400,'{"ok":false}','application/json');
+    return send(res,200,'{"ok":true}','application/json',{'Set-Cookie':`m=${k}; Max-Age=${400*24*3600}; Path=/; Secure; SameSite=Lax`});
+  }
   if(u==='/logout')return send(res,303,'','text/plain',{Location:'/','Set-Cookie':'s=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax'});
   if(u.startsWith('/boite/')){ if(!authed(req))return send(res,401,'{"ok":false}','application/json'); if(!BOITE.on)return send(res,503,'{"ok":false}','application/json'); return BOITE.handle(req,res,u); }
   if(u==='/sw.js')return send(res,200,SW,'text/javascript; charset=utf-8');

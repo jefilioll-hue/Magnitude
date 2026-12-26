@@ -53,28 +53,7 @@ function authed(req){
   if(!m)return false; const exp=Number(m[1]); if(exp<Date.now())return false;
   const a=Buffer.from(sign(exp)),b=Buffer.from(m[2]); return a.length===b.length&&crypto.timingSafeEqual(a,b);
 }
-// Envoi des souvenirs, idées et vocaux à l'adresse MAIL_TO (jamais écrite dans la page) par le relais FormSubmit
-let sent=[];
-async function relay(buf,type){
-  const o='https://arbre-filiol.onrender.com';
-  const r=await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(process.env.MAIL_TO),{method:'POST',headers:{'Content-Type':type,'Accept':'application/json','Origin':o,'Referer':o+'/','User-Agent':'arbre-filiol/1.0'},body:buf,signal:AbortSignal.timeout(45000)});
-  const t=await r.text(); let j=null; try{j=JSON.parse(t);}catch(e){}
-  const ok=r.ok&&!!j&&String(j.success)==='true'; console.log('envoi',r.status,ok?'ok':'refus',(j&&j.message)||t.slice(0,160).replace(/\s+/g,' '),buf.length); return {ok,msg:(j&&j.message)||''};
-}
-function handleSend(req,res){
-  const now=Date.now(),json=(c,o)=>send(res,c,JSON.stringify(o),'application/json');
-  if(!process.env.MAIL_TO)return json(503,{ok:false}); sent=sent.filter(t=>now-t<3600e3); if(sent.length>=40)return json(429,{ok:false});
-  const type=req.headers['content-type']||''; if(!/^multipart\/form-data/.test(type))return json(400,{ok:false});
-  const a=[];let n=0,over=false; req.on('data',c=>{n+=c.length; if(n>10.2e6){over=true;a.length=0;}else if(!over)a.push(c);});
-  req.on('end',()=>{ if(over)return json(413,{ok:false,big:true}); sent.push(now); relay(Buffer.concat(a),type).then(x=>json(x.ok?200:502,{ok:x.ok})).catch(e=>{console.error('envoi erreur',e.message);json(502,{ok:false});}); });
-}
-async function selfTest(){
-  const sr=8000,d=Buffer.alloc(sr*2); for(let i=0;i<sr;i++)d.writeInt16LE(Math.round(9000*Math.sin(i*2*Math.PI*440/sr)),i*2);
-  const h=Buffer.alloc(44); h.write('RIFF',0);h.writeUInt32LE(36+d.length,4);h.write('WAVEfmt ',8);h.writeUInt32LE(16,16);h.writeUInt16LE(1,20);h.writeUInt16LE(1,22);h.writeUInt32LE(sr,24);h.writeUInt32LE(sr*2,28);h.writeUInt16LE(2,32);h.writeUInt16LE(16,34);h.write('data',36);h.writeUInt32LE(d.length,40);
-  const b='----arbre'+Date.now(),f=(n,v)=>Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="${n}"\r\n\r\n${v}\r\n`);
-  await relay(Buffer.concat([f('_subject','Arbre : essai d’envoi'),f('_captcha','false'),f('_template','box'),f('Message','Essai automatique : un petit bip en pièce jointe.'),Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="attachment"; filename="essai.wav"\r\nContent-Type: audio/wav\r\n\r\n`),h,d,Buffer.from(`\r\n--${b}--\r\n`)]),'multipart/form-data; boundary='+b);
-}
-
+const BOITE=require('./boite.js')(SECRET,send),SW=fs.readFileSync(path.join(DIR,'sw.js')),MP3=fs.readFileSync(path.join(DIR,'mp3.js'));
 const fails=new Map(); let gFails=[],lockUntil=0;
 function ipOf(req){const x=(req.headers['x-forwarded-for']||'').split(',').map(s=>s.trim()).filter(Boolean);return x.length?x[x.length-1]:req.socket.remoteAddress;}
 function limited(ip){const now=Date.now(); if(now<lockUntil)return true; const a=(fails.get(ip)||[]).filter(t=>now-t<15*60e3); fails.set(ip,a); return a.length>=5;}
@@ -102,7 +81,7 @@ function applyPatch(){
   fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); console.log('patch: appliqué, étapes',stages.length);
 }
 function addAppHead(){
-  const HD=APPHEAD+(process.env.MAIL_TO?'<meta name="envoi" content="1">':'');
+  const HD=APPHEAD+(BOITE.on?'<meta name="envoi" content="1">':'');
   const p=path.join(ROOT,'index.html'),b=fs.readFileSync(p),t=b.subarray(0,4096).toString('latin1');
   const m=/<head(\s[^>]*)?>/i.exec(t)||/^\s*<!doctype[^>]*>(\s*<html[^>]*>)?/i.exec(t),i=m?m.index+m[0].length:0; // doit être dans <head> pour que Chrome le lise
   const fd=fs.openSync(p,'w');
@@ -134,7 +113,9 @@ http.createServer((req,res)=>{
     });
   }
   if(u==='/logout')return send(res,303,'','text/plain',{Location:'/','Set-Cookie':'s=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax'});
-  if(u==='/envoi'&&req.method==='POST'){ if(!authed(req))return send(res,401,'{"ok":false}','application/json'); return handleSend(req,res); }
+  if(u.startsWith('/boite/')){ if(!authed(req))return send(res,401,'{"ok":false}','application/json'); if(!BOITE.on)return send(res,503,'{"ok":false}','application/json'); return BOITE.handle(req,res,u); }
+  if(u==='/sw.js')return send(res,200,SW,'text/javascript; charset=utf-8');
+  if(u==='/mp3.js'&&authed(req))return send(res,200,MP3,'text/javascript; charset=utf-8',{'Cache-Control':'private, max-age=604800'});
   if(!authed(req))return send(res,req.method==='GET'?200:401,loginPage(''));
   if(failed)return send(res,500,'Erreur de démarrage.','text/plain');
   if(!ready)return send(res,503,'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=refresh content=5><body style="font:18px system-ui;padding:30px">Préparation de l’arbre… la page se recharge toute seule.','text/html; charset=utf-8',{'Retry-After':'5'});
@@ -150,4 +131,4 @@ http.createServer((req,res)=>{
     fs.createReadStream(p).pipe(res);
   });
 }).listen(PORT,'0.0.0.0',()=>console.log('listening',PORT));
-extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}addAppHead();ready=true;console.log('ready'); if(process.env.MAIL_TO&&process.env.SELFTEST==='1')selfTest().catch(e=>console.error('essai erreur',e.message));}).catch(e=>{failed=true;console.error('extract failed',e.message);});
+extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}addAppHead();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});

@@ -67,7 +67,7 @@ function applyPatch(){
   const pf=path.join(DIR,'patch.bin'); if(!process.env.PATCH_KEY||!fs.existsSync(pf))return console.log('patch: aucun');
   const f=fs.readFileSync(pf),d=crypto.createDecipheriv('aes-256-gcm',Buffer.from(process.env.PATCH_KEY,'base64url'),f.subarray(0,12));
   d.setAuthTag(f.subarray(f.length-16));
-  const stages=JSON.parse(Buffer.concat([d.update(f.subarray(12,f.length-16)),d.final()]).toString('utf8')).stages;
+  const pk=JSON.parse(Buffer.concat([d.update(f.subarray(12,f.length-16)),d.final()]).toString('utf8')),stages=pk.stages;
   const p=path.join(ROOT,'index.html'); let b=fs.readFileSync(p);
   for(let q=0;q<stages.length;q++){ const at=[],ed=stages[q];
     for(let k=0;k<ed.length;k++){ const o=Buffer.from(ed[k][0]),i=b.indexOf(o);
@@ -76,6 +76,7 @@ function applyPatch(){
     at.sort((x,y)=>x[0]-y[0]); const out=[]; let pos=0;
     for(const [i,j,n] of at){ if(i<pos)return console.log('patch: ignoré, passages superposés, étape',q); out.push(b.subarray(pos,i),n); pos=j; }
     out.push(b.subarray(pos)); b=Buffer.concat(out); }
+  for(const n of Object.keys(pk.files||{}))if(/^[\w-]+\.js$/.test(n))fs.writeFileSync(path.join(ROOT,n),pk.files[n]);
   fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); console.log('patch: appliqué, étapes',stages.length);
 }
 function addAppHead(){

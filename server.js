@@ -122,6 +122,17 @@ http.createServer((req,res)=>{
   }
   if(u==='/logout')return send(res,303,'','text/plain',{Location:'/','Set-Cookie':'s=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax'});
   if(u.startsWith('/boite/')){ if(!authed(req))return send(res,401,'{"ok":false}','application/json'); if(!BOITE.on)return send(res,503,'{"ok":false}','application/json'); return BOITE.handle(req,res,u); }
+  // voix enregistrées des fiches : servies sans mot de passe, pour que la version Claude de l'arbre puisse les jouer aussi
+  if(u.startsWith('/voix/')){
+    const m=/^\/voix\/([\w-]{1,40})\.mp3$/.exec(u);
+    if(!m)return send(res,404,'Introuvable','text/plain');
+    const f=path.join(DIR,'voix',m[1]+'.mp3');
+    return fs.stat(f,(e,st)=>{
+      if(e||!st.isFile())return send(res,404,'Introuvable','text/plain');
+      res.writeHead(200,{'Content-Type':'audio/mpeg','Content-Length':st.size,'Cache-Control':'public, max-age=31536000, immutable','Access-Control-Allow-Origin':'*','X-Content-Type-Options':'nosniff'});
+      fs.createReadStream(f).pipe(res);
+    });
+  }
   if(u==='/sw.js')return send(res,200,SW,'text/javascript; charset=utf-8');
   if(u==='/mp3.js'&&authed(req))return send(res,200,MP3,'text/javascript; charset=utf-8',{'Cache-Control':'private, max-age=604800'});
   if(!authed(req))return send(res,req.method==='GET'?200:401,loginPage(''));

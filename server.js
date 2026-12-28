@@ -117,6 +117,7 @@ http.createServer((req,res)=>{
   if(u.startsWith('/moi')){
     if(!authed(req))return send(res,401,'{"ok":false}','application/json');
     const k=(new URL(req.url||'/','http://x').searchParams.get('k')||'').slice(0,64);
+    if(!k){ const mm=/(?:^|;\s*)m=([\w-]+)/.exec(req.headers.cookie||''); return send(res,200,JSON.stringify({ok:true,k:mm?mm[1]:''}),'application/json',{'Cache-Control':'no-store'}); }
     if(!/^[\w-]+$/.test(k))return send(res,400,'{"ok":false}','application/json');
     return send(res,200,'{"ok":true}','application/json',{'Set-Cookie':`m=${k}; Max-Age=${400*24*3600}; Path=/; Secure; SameSite=Lax`});
   }

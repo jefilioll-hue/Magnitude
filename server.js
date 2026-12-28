@@ -144,7 +144,16 @@ http.createServer((req,res)=>{
     const f=path.join(DIR,'voix',m[1]+'.mp3');
     return fs.stat(f,(e,st)=>{
       if(e||!st.isFile())return send(res,404,'Introuvable','text/plain');
-      res.writeHead(200,{'Content-Type':'audio/mpeg','Content-Length':st.size,'Cache-Control':'public, max-age=31536000, immutable','Access-Control-Allow-Origin':'*','X-Content-Type-Options':'nosniff'});
+      const h={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','Access-Control-Allow-Origin':'*','X-Content-Type-Options':'nosniff'};
+      // Safari sur iPhone demande le son par morceaux (Range) et attend une réponse 206
+      const r=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'');
+      if(r&&(r[1]||r[2])){
+        const a=r[1]?Number(r[1]):Math.max(0,st.size-Number(r[2])), b=r[1]&&r[2]?Math.min(Number(r[2]),st.size-1):st.size-1;
+        if(a>b||a>=st.size){ res.writeHead(416,Object.assign(h,{'Content-Range':'bytes */'+st.size})); return res.end(); }
+        res.writeHead(206,Object.assign(h,{'Content-Range':`bytes ${a}-${b}/${st.size}`,'Content-Length':b-a+1}));
+        return fs.createReadStream(f,{start:a,end:b}).pipe(res);
+      }
+      res.writeHead(200,Object.assign(h,{'Content-Length':st.size}));
       fs.createReadStream(f).pipe(res);
     });
   }

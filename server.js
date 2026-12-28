@@ -81,6 +81,20 @@ function applyPatch(){
   for(const n of Object.keys(pk.files||{}))if(/^[\w-]+\.js$/.test(n))fs.writeFileSync(path.join(ROOT,n),pk.files[n]);
   fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); console.log('patch: appliqué, étapes',done,'sur',stages.length);
 }
+// Réparation de l'affichage des actes (sans données de famille) : liste de pages mal imbriquée, image rangée sous un autre nom, image absente.
+// Chaque retouche n'est faite que si le passage est trouvé exactement une fois.
+const FIXES=[
+  ['const M = f => DATAIMG[f]||("media/"','const M = f => DATAIMG[f]||DATAIMG[ALIAS[f]]||("media/"'],
+  ['const fs=Array.isArray(f)?f:[f]; return {src:M(fs[0])','const fs=[...new Set([f].flat(9))]; return {src:M(fs[0])'],
+  ['const f=Array.isArray(m[0])?m[0][0]:m[0]; seen.add(f);','const f=[m[0]].flat(9)[0]; seen.add(f);'],
+  ['const lb=document.getElementById("lb"), lbImg=','document.addEventListener("error",e=>{ const i=e.target; if(!i||i.tagName!=="IMG"||i.dataset.abs||!/^media\\//.test(i.getAttribute("src")||"")||!i.closest(".media")) return; i.dataset.abs="1"; i.src="data:image/svg+xml,"+encodeURIComponent(\'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500"><rect width="800" height="500" fill="#eceef3"/><g font-family="Georgia,serif" font-size="38" fill="#3c4a63" text-anchor="middle"><text x="400" y="235">Image de l’acte</text><text x="400" y="290">à remettre en place</text></g></svg>\'); },true);\nconst lb=document.getElementById("lb"), lbImg=']
+];
+function applyFixes(){
+  const p=path.join(ROOT,'index.html'); let b=fs.readFileSync(p),n=0;
+  for(const [o,r] of FIXES){ const ob=Buffer.from(o),i=b.indexOf(ob); if(i<0||b.indexOf(ob,i+1)>=0){ console.log('réparation: passage non trouvé une seule fois'); continue; }
+    b=Buffer.concat([b.subarray(0,i),Buffer.from(r),b.subarray(i+ob.length)]); n++; }
+  if(n){ fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); } console.log('réparation:',n,'sur',FIXES.length);
+}
 function addAppHead(){
   const HD=APPHEAD+(BOITE.on?'<meta name="envoi" content="1">':'');
   const p=path.join(ROOT,'index.html'),b=fs.readFileSync(p),t=b.subarray(0,4096).toString('latin1');
@@ -151,4 +165,4 @@ http.createServer((req,res)=>{
     fs.createReadStream(p).pipe(res);
   });
 }).listen(PORT,'0.0.0.0',()=>console.log('listening',PORT));
-extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}addAppHead();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});
+extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}try{applyFixes();}catch(e){console.error('réparation: erreur',e.message);}addAppHead();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});

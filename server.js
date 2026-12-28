@@ -95,6 +95,28 @@ function applyFixes(){
     b=Buffer.concat([b.subarray(0,i),Buffer.from(r),b.subarray(i+ob.length)]); n++; }
   if(n){ fs.writeFileSync(p+'.tmp',b); fs.renameSync(p+'.tmp',p); } console.log('réparation:',n,'sur',FIXES.length);
 }
+// Récits et voix (recits.bin) : chiffrés pour ce serveur seul. Sa clé privée est dérivée d'ARBRE_KEY et ne sort jamais d'ici ;
+// la clé publique, sans danger, est écrite dans le journal pour pouvoir préparer le fichier.
+function cleRecits(){
+  const seed=Buffer.from(crypto.hkdfSync('sha256',crypto.scryptSync(PASS,'arbre-recits-v1',32,{N:1<<15,r:8,p:1,maxmem:128*1024*1024}),Buffer.alloc(0),'x25519',32));
+  const priv=crypto.createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b656e04220420','hex'),seed]),format:'der',type:'pkcs8'});
+  return {priv,pub:crypto.createPublicKey(priv).export({format:'der',type:'spki'}).subarray(-32)};
+}
+function applyRecits(){
+  if(!PASS)return; const a=path.join(ROOT,'ajouts.js'),sha=f=>fs.existsSync(f)?crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'):'absent';
+  const k=cleRecits(),avant=sha(a); console.log('récits: clé publique',k.pub.toString('base64url'),'ajouts.js',avant);
+  const rf=path.join(DIR,'recits.bin'); if(!fs.existsSync(rf))return console.log('récits: aucun fichier');
+  const f=fs.readFileSync(rf),eph=f.subarray(0,32);
+  const sh=crypto.diffieHellman({privateKey:k.priv,publicKey:crypto.createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b656e032100','hex'),eph]),format:'der',type:'spki'})});
+  const d=crypto.createDecipheriv('aes-256-gcm',Buffer.from(crypto.hkdfSync('sha256',sh,Buffer.concat([eph,k.pub]),'recits.bin',32)),f.subarray(32,44));
+  d.setAuthTag(f.subarray(f.length-16)); const b=Buffer.concat([d.update(f.subarray(44,f.length-16)),d.final()]);
+  const n=b.readUInt32BE(0),h=JSON.parse(b.subarray(4,4+n).toString('utf8')); let o=4+n,v=0;
+  if(h.base!==avant)return console.log('récits: ajouts.js différent de celui attendu, rien changé');
+  fs.mkdirSync(path.join(ROOT,'voix'),{recursive:true});
+  for(const [nom,t] of h.files){ if(!/^(ajouts\.js|voix\/[\w-]{1,40}\.mp3)$/.test(nom))throw new Error('nom refusé');
+    const q=path.join(ROOT,nom); fs.writeFileSync(q+'.tmp',b.subarray(o,o+t)); fs.renameSync(q+'.tmp',q); o+=t; if(nom.startsWith('voix/'))v++; }
+  console.log('récits: appliqués,',v,'voix');
+}
 function addAppHead(){
   const HD=APPHEAD+(BOITE.on?'<meta name="envoi" content="1">':'');
   const p=path.join(ROOT,'index.html'),b=fs.readFileSync(p),t=b.subarray(0,4096).toString('latin1');
@@ -141,10 +163,11 @@ http.createServer((req,res)=>{
   if(u.startsWith('/voix/')){
     const m=/^\/voix\/([\w-]{1,40})\.mp3$/.exec(u);
     if(!m)return send(res,404,'Introuvable','text/plain');
-    const f=path.join(DIR,'voix',m[1]+'.mp3');
+    // nouvelles voix : seulement pour la famille connectée ; sinon, l'ancienne voix si elle existe
+    const nv=path.join(ROOT,'voix',m[1]+'.mp3'),prive=authed(req)&&fs.existsSync(nv),f=prive?nv:path.join(DIR,'voix',m[1]+'.mp3');
     return fs.stat(f,(e,st)=>{
       if(e||!st.isFile())return send(res,404,'Introuvable','text/plain');
-      const h={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes','Cache-Control':'public, max-age=31536000, immutable','Access-Control-Allow-Origin':'*','X-Content-Type-Options':'nosniff'};
+      const h={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes','Cache-Control':prive?'private, max-age=31536000':'public, max-age=31536000, immutable','Access-Control-Allow-Origin':'*','X-Content-Type-Options':'nosniff'};
       // Safari sur iPhone demande le son par morceaux (Range) et attend une réponse 206
       const r=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'');
       if(r&&(r[1]||r[2])){
@@ -174,4 +197,4 @@ http.createServer((req,res)=>{
     fs.createReadStream(p).pipe(res);
   });
 }).listen(PORT,'0.0.0.0',()=>console.log('listening',PORT));
-extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}try{applyFixes();}catch(e){console.error('réparation: erreur',e.message);}addAppHead();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});
+extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}try{applyFixes();}catch(e){console.error('réparation: erreur',e.message);}try{applyRecits();}catch(e){console.error('récits: erreur',e.message);}addAppHead();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});

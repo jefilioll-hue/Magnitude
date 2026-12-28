@@ -60,8 +60,8 @@ function limited(ip){const now=Date.now(); if(now<lockUntil)return true; const a
 function noteFail(ip){const now=Date.now(); const a=fails.get(ip)||[];a.push(now);fails.set(ip,a); gFails=gFails.filter(t=>now-t<15*60e3);gFails.push(now); if(gFails.length>=30)lockUntil=now+15*60e3;}
 
 // Mode application (écran d'accueil) : manifeste et icônes, sans aucun nom de famille
-const APPHEAD='<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#2c4a7c"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">';
-const MANIFEST=JSON.stringify({id:'/',name:'Arbre de famille',short_name:'Arbre',lang:'fr',start_url:'/',scope:'/',display:'standalone',background_color:'#eef0f4',theme_color:'#2c4a7c',icons:[192,512].flatMap(n=>['any','maskable'].map(purpose=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose})))});
+const APPHEAD='<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#EDF0F3"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11161C"><meta name="apple-mobile-web-app-title" content="Arbre"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">';
+const MANIFEST=JSON.stringify({id:'/',name:'Arbre de famille',short_name:'Arbre',lang:'fr',start_url:'/',scope:'/',display:'standalone',background_color:'#EDF0F3',theme_color:'#EDF0F3',icons:[192,512].flatMap(n=>['any','maskable'].map(purpose=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose})))});
 const ICONS={'/icon-192.png':fs.readFileSync(path.join(DIR,'icon-192.png')),'/icon-512.png':fs.readFileSync(path.join(DIR,'icon-512.png'))};
 // Retouches de la page (patch.bin, chiffré avec PATCH_KEY). Étape par étape : si un passage n'est pas trouvé une seule fois, on garde les étapes précédentes.
 function applyPatch(){
@@ -125,6 +125,15 @@ function addAppHead(){
   try{fs.writeSync(fd,b.subarray(0,i));fs.writeSync(fd,HD);let o=i;while(o<b.length)o+=fs.writeSync(fd,b,o,b.length-o);}finally{fs.closeSync(fd);}
 }
 
+// Pages lourdes : une empreinte pour ne pas les renvoyer quand rien n'a changé, et une copie compressée (moins de trafic)
+const LOURDS={};
+function preparerLourds(){
+  const zlib=require('zlib');
+  for(const f of ['index.html','ajouts.js'])try{
+    const p=path.join(ROOT,f),h=crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0,24),o=LOURDS[p]={etag:'W/"'+h+'"',gz:null},g='/tmp/arbre-'+h+'.gz';
+    require('stream').pipeline(fs.createReadStream(p),zlib.createGzip({level:6}),fs.createWriteStream(g),e=>{if(e)return console.error('gzip:',e.message);o.gz={p:g,n:fs.statSync(g).size};console.log('compressé:',f,o.gz.n);});
+  }catch(e){console.error('empreinte:',e.message);}
+}
 const HEAD={'X-Robots-Tag':'noindex, nofollow, noarchive, nosnippet','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Cache-Control':'private, no-store'};
 function send(res,code,body,type,extra){res.writeHead(code,Object.assign({},HEAD,{'Content-Type':type||'text/html; charset=utf-8'},extra||{}));res.end(body);}
 function loginPage(msg){return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive">${APPHEAD}<title>Accès privé</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#eef0f4;font:17px system-ui,sans-serif;color:#1c2a44}form{background:#fff;padding:28px;border-radius:16px;box-shadow:0 6px 30px rgba(0,0,0,.12);width:min(88vw,360px)}h1{font:600 20px Georgia,serif;margin:0 0 16px}input{width:100%;box-sizing:border-box;padding:13px;font-size:17px;border:1px solid #b9c1d1;border-radius:10px;margin-bottom:12px}button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;background:#2c4a7c;color:#fff}p{color:#b3261e;margin:0 0 10px;font-size:15px}</style></head><body><form method="post" action="/login"><h1>Arbre de famille</h1>${msg?'<p>'+msg+'</p>':''}<input type="password" name="pw" placeholder="Mot de passe" autocomplete="current-password" autofocus required><button>Entrer</button></form></body></html>`;}
@@ -193,8 +202,11 @@ http.createServer((req,res)=>{
   fs.stat(p,(e,s)=>{
     if(e||!s.isFile())return send(res,404,'Introuvable','text/plain');
     const t=TYPES[path.extname(p).toLowerCase()]||'application/octet-stream';
-    res.writeHead(200,Object.assign({},HEAD,{'Content-Type':t,'Content-Length':s.size,'Cache-Control':t.startsWith('image/')?'private, max-age=86400':'private, no-cache'}));
-    fs.createReadStream(p).pipe(res);
+    const L=LOURDS[p],h=Object.assign({},HEAD,{'Content-Type':t,'Cache-Control':t.startsWith('image/')?'private, max-age=2592000':'private, no-cache'});
+    if(L){h.ETag=L.etag;h.Vary='Accept-Encoding';if(String(req.headers['if-none-match']||'').includes(L.etag.slice(2))){res.writeHead(304,h);return res.end();}}
+    const z=L&&L.gz&&/\bgzip\b/.test(req.headers['accept-encoding']||'')?L.gz:null;if(z)h['Content-Encoding']='gzip';
+    h['Content-Length']=z?z.n:s.size;res.writeHead(200,h);
+    fs.createReadStream(z?z.p:p).on('error',()=>res.destroy()).pipe(res);
   });
 }).listen(PORT,'0.0.0.0',()=>console.log('listening',PORT));
-extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}try{applyFixes();}catch(e){console.error('réparation: erreur',e.message);}try{applyRecits();}catch(e){console.error('récits: erreur',e.message);}addAppHead();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});
+extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}try{applyFixes();}catch(e){console.error('réparation: erreur',e.message);}try{applyRecits();}catch(e){console.error('récits: erreur',e.message);}addAppHead();preparerLourds();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});

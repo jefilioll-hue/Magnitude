@@ -1,0 +1,68 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#EDF0F3"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11161C"><meta name="apple-mobile-web-app-capable" content="yes"><title>Arbre de famille</title><style>
+:root{--f:#EDF0F3;--t:#1c2a44;--d:#5b677c;--b:#7a5a3e;--v1:#4f8a5b;--v2:#79ad6f;--v3:#c79a3f;--s:#d5dbe3;--c:#fff;--ok:#dff0df;--k:#2f6b3d}
+@media (prefers-color-scheme:dark){:root{--f:#11161C;--t:#eef1f5;--d:#a3aebd;--b:#a98260;--v1:#5fa06d;--v2:#8fc383;--v3:#dcb25a;--s:#2a333f;--c:#1a212a;--ok:#1f3a28;--k:#34774a}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--f);color:var(--t);font:17px/1.45 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+svg{width:min(62vw,34vh,280px);height:auto;overflow:visible;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+h1{font:600 26px/1.2 Georgia,"Times New Roman",serif;margin:14px 0 4px}
+p{margin:0;color:var(--d)}#ph{font-size:15px;min-height:1.5em;transition:opacity .35s}
+#ba{display:flex;align-items:center;gap:10px;margin:10px 0 0;width:min(100%,360px)}#pc{font-size:15px;font-weight:600;min-width:3em;text-align:right;font-variant-numeric:tabular-nums}.barre{flex:1;height:10px;border-radius:9px;background:var(--s);overflow:hidden}.barre i{display:block;height:100%;width:3%;border-radius:9px;background:var(--v1);transition:width .3s linear}
+#jeu{width:min(100%,360px);margin-top:20px;min-height:276px;opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s;visibility:hidden}#jeu.la{opacity:1;transform:none;visibility:visible}
+#qq{color:var(--t);font-size:18px;margin:0 0 10px}#qq b{font-family:Georgia,"Times New Roman",serif;font-size:21px}
+button{display:block;width:100%;min-height:48px;margin:8px 0 0;padding:10px 14px;border:1.5px solid var(--s);border-radius:14px;background:var(--c);color:var(--t);font:inherit;font-size:16px;line-height:1.3;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--v1);outline-offset:2px}button.oui{border-color:var(--v1);background:var(--ok)}button.non{border-color:var(--v3);opacity:.75}button:disabled{color:var(--t);cursor:default}
+#sv,#ouvre{background:var(--k);border-color:var(--k);color:#fff;font-weight:600}#sv[hidden],#ouvre[hidden]{display:none}#ouvre{width:min(100%,360px);margin-top:14px}
+#sc{font-size:14px;margin-top:10px;min-height:1.5em}
+.sec{animation:sec .5s}@keyframes sec{25%{transform:rotate(-3deg)}60%{transform:rotate(3deg)}}
+.br{fill:none;stroke:var(--b);stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:pousse 1.5s ease-out forwards}
+.fe{transform-box:fill-box;transform-origin:center;transform:scale(0);animation:eclot .7s cubic-bezier(.3,1.6,.5,1) forwards}
+.houp{transform-origin:150px 270px;animation:vent 5s ease-in-out 3s infinite alternate}
+.to{fill:var(--v3);opacity:0;animation:tombe 6s linear infinite}
+@keyframes pousse{to{stroke-dashoffset:0}}@keyframes eclot{to{transform:scale(1)}}
+@keyframes vent{from{transform:rotate(-1.2deg)}to{transform:rotate(1.4deg)}}
+@keyframes tombe{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(34px,175px) rotate(260deg)}}
+@media (prefers-reduced-motion:reduce){.br,.fe,.houp,.to,.sec{animation:none}.br{stroke-dashoffset:0}.fe{transform:none}}
+</style></head><body><svg id="ar" viewBox="20 10 260 275" aria-hidden="true"><ellipse cx="150" cy="274" rx="92" ry="7" fill="var(--s)"/><g id="se" style="transform-origin:150px 270px"><g class="houp"><g id="h"></g><g id="fr"></g></g></g><g id="chute"></g></svg>
+<h1 id="ti" role="status">L’arbre se réveille</h1><p id="ph">Touche-le, il réagit.</p><div id="ba"><div class="barre"><i id="bi"></i></div><span id="pc">0 %</span></div>
+<button id="ouvre" hidden>C’est prêt : ouvrir l’arbre</button>
+<div id="jeu"><p id="qq"></p><div id="re"></div><button id="sv" hidden>Un autre métier</button><p id="sc" aria-live="polite">Dans les vieux actes, chacun a son métier.</p></div>
+<script>
+(function(){
+var N="http://www.w3.org/2000/svg",h=document.getElementById("h"),c=document.getElementById("chute");
+function el(g,t,a,s){var e=document.createElementNS(N,t);for(var k in a)e.setAttribute(k,a[k]);if(s)e.setAttribute("style",s);g.appendChild(e);return e}
+[["M150 272C147 235 153 205 150 165",13,0],["M150 205C135 180 105 172 82 150",7,.7],["M150 195C168 172 196 168 220 142",7,.8],["M150 168C148 135 154 112 150 82",7,.9],["M108 168C96 150 96 128 88 108",4,1.4],["M192 164C202 144 200 124 212 104",4,1.5],["M150 130C136 114 128 98 118 78",4,1.6],["M151 122C166 106 172 92 184 72",4,1.7]].forEach(function(b){el(h,"path",{d:b[0],"class":"br",pathLength:1,"stroke-width":b[1]},"animation-delay:"+b[2]+"s")});
+[[66,146,22],[88,122,25],[80,96,20],[106,74,24],[134,58,24],[150,40,20],[168,60,24],[194,72,24],[216,96,23],[214,124,24],[236,140,21],[116,106,24],[150,92,27],[184,108,24],[106,146,17],[194,146,17]].forEach(function(f,i){el(h,"circle",{cx:f[0],cy:f[1],r:f[2],"class":"fe",fill:i%5==3?"var(--v3)":i%2?"var(--v2)":"var(--v1)","fill-opacity":.88},"animation-delay:"+(1.7+i*.13)+"s")});
+[[90,110,4.5],[150,90,6.5],[205,115,8.5]].forEach(function(f){el(c,"ellipse",{cx:f[0],cy:f[1],rx:6,ry:3.4,"class":"to"},"transform-box:fill-box;transform-origin:center;animation-delay:"+f[2]+"s")});
+var T=document.getElementById("ti"),P=document.getElementById("ph"),t0=Date.now(),fini=0,i=0,hors=0;
+var L=["On ouvre les vieux registres.","On dépoussière les actes.","On remet chacun à sa place.","On rallume les photos.","On prépare les voix.","Presque prêt."];
+function dit(x){if(P.textContent===x)return;P.style.opacity=0;setTimeout(function(){P.textContent=x;P.style.opacity=1},350)}
+var $=function(x){return document.getElementById(x)},joue=0,pret=0,bon=0,vu=0;
+setInterval(function(){if(pret)return;var s=(Date.now()-t0)/1000;if(hors)dit("Pas de connexion internet. L’arbre s’ouvrira dès qu’elle revient.");else if(s>90)dit("C’est plus long que d’habitude, ça continue tout seul.");else if(s>5)dit(L[Math.min(i++,L.length-1)])},5500);
+// Barre : jusqu'à 60 %, d'après la durée du dernier réveil sur cet appareil (l'hébergeur ne dit rien) ; ensuite, l'avancée réelle donnée par le serveur.
+var R0=40000,reel=-1,va0=0;try{R0=Math.min(120000,Math.max(8000,+localStorage.getItem("arbre-reveil")||40000))}catch(e){}
+function barre(x){va0=Math.max(va0,Math.min(100,x));$("bi").style.width=va0+"%";$("pc").textContent=Math.round(va0)+" %"}
+setInterval(function(){if(pret||hors)return;var d=(Date.now()-t0)/R0;barre(reel<0?(d<1?54*d:54+6*(1-Math.exp(1-d))):60+.4*reel)},300);
+// Toucher l'arbre : il tremble et perd quelques feuilles
+function feuille(){var e=el(c,"ellipse",{cx:75+Math.random()*150,cy:60+Math.random()*80,rx:6,ry:3.4,"class":"to"},"transform-box:fill-box;transform-origin:center;animation-duration:"+(2.2+Math.random()*1.6)+"s;animation-iteration-count:1;fill:var(--v"+(1+Math.floor(Math.random()*3))+")");setTimeout(function(){e.remove()},4200)}
+$("ar").addEventListener("pointerdown",function(){var g=$("se");g.classList.remove("sec");g.getBoundingClientRect();g.classList.add("sec");if(c.childNodes.length<40)for(var k=0;k<4;k++)feuille()});
+// Bonne réponse : une pomme pousse sur l'arbre
+var PO=[[92,128],[134,66],[204,80],[150,104],[112,112],[182,122],[226,134],[74,148],[166,52],[108,82],[196,146],[212,106]];
+function pomme(){var q=PO[(bon-1)%PO.length];el($("fr"),"circle",{cx:q[0],cy:q[1],r:7.5,"class":"fe",fill:"#d2483f",stroke:"#fff","stroke-width":1.5})}
+var M=[["un brassier","Un ouvrier qui loue ses bras à la ferme","Un fabricant de bière","Un professeur de natation"],["un charron","Il fabrique charrettes et roues","Il ramasse le charbon","Il garde les chevaux"],["un voiturier","Il transporte des marchandises en charrette","Il répare des automobiles","Il construit des routes"],["un journalier","Un ouvrier payé à la journée","Un vendeur de journaux","Un écrivain public"],["un laboureur","Un paysan qui a sa charrue et ses bêtes","Un marchand de graines","Un ouvrier des mines"],["un cardeur","Il démêle la laine avant de la filer","Il fabrique des cartes à jouer","Il soigne les malades du cœur"],["un rémouleur","Il aiguise couteaux et ciseaux","Il fait tourner un moulin","Il fabrique des moules à gâteau"],["un tonnelier","Il fabrique des tonneaux","Il creuse des tunnels","Il vend du vin"],["un cordier","Il fabrique des cordes","Il joue du violon","Il coupe du bois"],["un tanneur","Il transforme les peaux en cuir","Il teint les cheveux","Il ramasse les châtaignes"],["un maréchal-ferrant","Il ferre les chevaux","Il commande une armée","Il vend du fer"],["un vannier","Il tresse des paniers en osier","Il ouvre les vannes du canal","Il cuit le pain"],["un scieur de long","Il coupe les troncs en planches","Il mesure les champs","Il taille la vigne"],["un métayer","Il cultive la terre d’un autre et partage la récolte","Il mesure les tissus","Il annonce la météo"]];
+function mel(a){for(var k=a.length;k>1;){var r=Math.floor(Math.random()*k--),x=a[k];a[k]=a[r];a[r]=x}return a}
+var S=mel(M.slice()),n=0;
+function pose(){if(n>=S.length){S=mel(M.slice());n=0}var m=S[n++],R=$("re");$("qq").innerHTML="Que faisait <b>"+m[0]+"</b> ?";R.textContent="";$("sv").hidden=true;
+mel(m.slice(1)).forEach(function(x){var b=document.createElement("button");b.textContent=x;b.onclick=function(){joue=1;vu++;[].forEach.call(R.children,function(o){o.disabled=true;if(o.textContent===m[1])o.className="oui";else if(o===b)o.className="non"; else o.hidden=true,o.style.display="none"});
+var ok=x===m[1];if(ok){bon++;pomme()}$("sc").textContent=(ok?"Bravo, une pomme de plus ! ":"Raté, c’était l’autre. ")+bon+" sur "+vu+".";$("sv").hidden=false};R.appendChild(b)})}
+$("sv").onclick=pose;pose();
+setTimeout(function(){if(!fini)$("jeu").className="la"},1800);
+function va(){if(fini)return;fini=1;$("ouvre").disabled=true;dit("L’arbre s’ouvre.");var q=location.search.replace(/([?&])pret=1&?/,"$1").replace(/[?&]$/,"");location.replace("/"+(q?q+"&":"?")+"pret=1"+location.hash)}
+$("ouvre").onclick=va;
+// Prêt : on ouvre tout de suite, sauf si quelqu'un est en train de jouer
+function fin(){pret=1;barre(100);T.textContent="C’est prêt";if(!joue)return va();dit("Ouvre-le quand tu veux.");$("ba").style.display="none";$("ouvre").hidden=false}
+function essai(){if(pret)return;var a=new AbortController(),m=setTimeout(function(){a.abort()},20000);
+fetch("/etat",{cache:"no-store",signal:a.signal}).then(function(r){return r.text()}).then(function(x){hors=0;clearTimeout(m);if(x==="pret")return fin();var m2=/^attends (\d+)$/.exec(x);if(m2){if(reel<0)try{var du=Date.now()-t0;if(du>5000)localStorage.setItem("arbre-reveil",du)}catch(e){}reel=+m2[1]}setTimeout(essai,m2?400:1500)},function(){hors=navigator.onLine===false;clearTimeout(m);setTimeout(essai,2000)})}
+essai();
+addEventListener("pageshow",function(e){if(e.persisted&&fini){fini=pret=joue=0;$("ouvre").disabled=false;essai()}});
+})();
+</script></body></html>

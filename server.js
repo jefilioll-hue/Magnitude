@@ -4,7 +4,7 @@ const PORT=process.env.PORT||10000;
 const PASS=process.env.ARBRE_KEY||'', SITEPW=process.env.SITE_PASSWORD||'';
 const ROOT='/tmp/arbre-data';
 const DIR=__dirname;
-let ready=false, failed=false;
+let ready=false, failed=false, avance=0; // avance : préparation réellement faite, de 0 à 100
 const SECRET=crypto.createHash('sha256').update('cookie|'+PASS+'|'+SITEPW).digest();
 const pwHash=crypto.createHash('sha256').update(SITEPW).digest();
 const TYPES={'.html':'text/html; charset=utf-8','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.js':'text/javascript; charset=utf-8','.json':'application/json','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.ico':'image/x-icon'};
@@ -41,7 +41,7 @@ async function extract(){
     const aad=Buffer.alloc(8);aad.writeUInt32BE(i,0);aad.writeUInt32BE(names.length,4);
     d.setAAD(aad);d.setAuthTag(tag);
     const pt=Buffer.concat([d.update(ct),d.final()]);
-    feed(pt);
+    feed(pt); avance=Math.round((i+1)/names.length*85);
     await new Promise(r=>setImmediate(r));
   }
   if(st!=='end')throw new Error('truncated');
@@ -53,14 +53,14 @@ function authed(req){
   if(!m)return false; const exp=Number(m[1]); if(exp<Date.now())return false;
   const a=Buffer.from(sign(exp)),b=Buffer.from(m[2]); return a.length===b.length&&crypto.timingSafeEqual(a,b);
 }
-const BOITE=require('./boite.js')(SECRET,send),SW=fs.readFileSync(path.join(DIR,'sw.js')),MP3=fs.readFileSync(path.join(DIR,'mp3.js'));
+const BOITE=require('./boite.js')(SECRET,send),ATTENTE=fs.readFileSync(path.join(DIR,'attente.html'),'utf8'),SW=fs.readFileSync(path.join(DIR,'sw.js'),'utf8').replace("/*ATTENTE*/''",()=>JSON.stringify(ATTENTE)),MP3=fs.readFileSync(path.join(DIR,'mp3.js'));
 const fails=new Map(); let gFails=[],lockUntil=0;
 function ipOf(req){const x=(req.headers['x-forwarded-for']||'').split(',').map(s=>s.trim()).filter(Boolean);return x.length?x[x.length-1]:req.socket.remoteAddress;}
 function limited(ip){const now=Date.now(); if(now<lockUntil)return true; const a=(fails.get(ip)||[]).filter(t=>now-t<15*60e3); fails.set(ip,a); return a.length>=5;}
 function noteFail(ip){const now=Date.now(); const a=fails.get(ip)||[];a.push(now);fails.set(ip,a); gFails=gFails.filter(t=>now-t<15*60e3);gFails.push(now); if(gFails.length>=30)lockUntil=now+15*60e3;}
 
 // Mode application (écran d'accueil) : manifeste et icônes, sans aucun nom de famille
-const APPHEAD='<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#EDF0F3"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11161C"><meta name="apple-mobile-web-app-title" content="Arbre"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">';
+const APPHEAD='<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#EDF0F3"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11161C"><meta name="apple-mobile-web-app-title" content="Arbre"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script>(function(){try{if(/[?&]pret=1/.test(location.search)){var q=location.search.replace(/([?&])pret=1&?/,"$1").replace(/[?&]$/,"");history.replaceState(null,"","/"+q+location.hash)}if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){})}catch(e){}})()</script>';
 const MANIFEST=JSON.stringify({id:'/',name:'Arbre de famille',short_name:'Arbre',lang:'fr',start_url:'/',scope:'/',display:'standalone',background_color:'#EDF0F3',theme_color:'#EDF0F3',icons:[192,512].flatMap(n=>['any','maskable'].map(purpose=>({src:`/icon-${n}.png`,sizes:`${n}x${n}`,type:'image/png',purpose})))});
 const ICONS={'/icon-192.png':fs.readFileSync(path.join(DIR,'icon-192.png')),'/icon-512.png':fs.readFileSync(path.join(DIR,'icon-512.png'))};
 // Retouches de la page (patch.bin, chiffré avec PATCH_KEY). Étape par étape : si un passage n'est pas trouvé une seule fois, on garde les étapes précédentes.
@@ -142,6 +142,7 @@ function readBody(req,cb){let b='';req.on('data',c=>{b+=c;if(b.length>2048)req.d
 http.createServer((req,res)=>{
   const u=(req.url||'/').split('?')[0];
   if(u==='/healthz')return send(res,200,'ok','text/plain');
+  if(u==='/etat')return send(res,200,ready||failed?'pret':'attends '+avance,'text/plain');
   if(u==='/robots.txt')return send(res,200,'User-agent: *\nDisallow: /\n','text/plain');
   if(u==='/manifest.webmanifest')return send(res,200,MANIFEST,'application/manifest+json');
   if(ICONS[u])return send(res,200,ICONS[u],'image/png',{'Cache-Control':'public, max-age=86400'});
@@ -193,7 +194,7 @@ http.createServer((req,res)=>{
   if(u==='/mp3.js'&&authed(req))return send(res,200,MP3,'text/javascript; charset=utf-8',{'Cache-Control':'private, max-age=604800'});
   if(!authed(req))return send(res,req.method==='GET'?200:401,loginPage(''));
   if(failed)return send(res,500,'Erreur de démarrage.','text/plain');
-  if(!ready)return send(res,503,'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=refresh content=5><body style="font:18px system-ui;padding:30px">Préparation de l’arbre… la page se recharge toute seule.','text/html; charset=utf-8',{'Retry-After':'5'});
+  if(!ready)return send(res,503,ATTENTE,'text/html; charset=utf-8',{'Retry-After':'5'});
   let rel;try{rel=decodeURIComponent(u);}catch{return send(res,400,'bad','text/plain');}
   if(rel==='/')rel='/index.html';
   if(rel.includes('\0'))return send(res,400,'bad','text/plain');
@@ -209,4 +210,4 @@ http.createServer((req,res)=>{
     fs.createReadStream(z?z.p:p).on('error',()=>res.destroy()).pipe(res);
   });
 }).listen(PORT,'0.0.0.0',()=>console.log('listening',PORT));
-extract().then(()=>{try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}try{applyFixes();}catch(e){console.error('réparation: erreur',e.message);}try{applyRecits();}catch(e){console.error('récits: erreur',e.message);}addAppHead();preparerLourds();ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});
+extract().then(async()=>{const pas=n=>{avance=n;return new Promise(r=>setImmediate(r));};try{applyPatch();}catch(e){console.error('patch: erreur',e.message);}await pas(89);try{applyFixes();}catch(e){console.error('réparation: erreur',e.message);}await pas(92);try{applyRecits();}catch(e){console.error('récits: erreur',e.message);}await pas(97);addAppHead();preparerLourds();avance=100;ready=true;console.log('ready'); if(BOITE.on)BOITE.check();}).catch(e=>{failed=true;console.error('extract failed',e.message);});

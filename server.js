@@ -143,6 +143,7 @@ http.createServer((req,res)=>{
   const u=(req.url||'/').split('?')[0];
   if(u==='/healthz')return send(res,200,'ok','text/plain');
   if(u==='/etat')return send(res,200,ready||failed?'pret':'attends '+avance,'text/plain');
+  if(u==='/essai')return send(res,200,ATTENTE); // démonstration de l'écran d'attente, serveur allumé
   if(u==='/robots.txt')return send(res,200,'User-agent: *\nDisallow: /\n','text/plain');
   if(u==='/manifest.webmanifest')return send(res,200,MANIFEST,'application/manifest+json');
   if(ICONS[u])return send(res,200,ICONS[u],'image/png',{'Cache-Control':'public, max-age=86400'});

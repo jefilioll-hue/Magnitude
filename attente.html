@@ -40,6 +40,9 @@ var $=function(x){return document.getElementById(x)},joue=0,pret=0,bon=0,vu=0;
 setInterval(function(){if(pret)return;var s=(Date.now()-t0)/1000;if(hors)dit("Pas de connexion internet. L’arbre s’ouvrira dès qu’elle revient.");else if(s>90)dit("C’est plus long que d’habitude, ça continue tout seul.");else if(s>5)dit(L[Math.min(i++,L.length-1)])},5500);
 // Barre : jusqu'à 60 %, d'après la durée du dernier réveil sur cet appareil (l'hébergeur ne dit rien) ; ensuite, l'avancée réelle donnée par le serveur.
 var R0=40000,reel=-1,va0=0;try{R0=Math.min(120000,Math.max(8000,+localStorage.getItem("arbre-reveil")||40000))}catch(e){}
+// Page /essai : on rejoue un réveil de 35 secondes
+var demo=location.pathname==="/essai",va1=window.fetch.bind(window);if(demo)R0=25000;
+function etat(o){if(!demo)return va1("/etat",o).then(function(r){return r.text()});var s=(Date.now()-t0)/1000;return Promise.resolve(s<25?"":s<35?"attends "+Math.round((s-25)*10):"pret")}
 function barre(x){va0=Math.max(va0,Math.min(100,x));$("bi").style.width=va0+"%";$("pc").textContent=Math.round(va0)+" %"}
 setInterval(function(){if(pret||hors)return;var d=(Date.now()-t0)/R0;barre(reel<0?(d<1?54*d:54+6*(1-Math.exp(1-d))):60+.4*reel)},300);
 // Toucher l'arbre : il tremble et perd quelques feuilles
@@ -61,7 +64,7 @@ $("ouvre").onclick=va;
 // Prêt : on ouvre tout de suite, sauf si quelqu'un est en train de jouer
 function fin(){pret=1;barre(100);T.textContent="C’est prêt";if(!joue)return va();dit("Ouvre-le quand tu veux.");$("ba").style.display="none";$("ouvre").hidden=false}
 function essai(){if(pret)return;var a=new AbortController(),m=setTimeout(function(){a.abort()},20000);
-fetch("/etat",{cache:"no-store",signal:a.signal}).then(function(r){return r.text()}).then(function(x){hors=0;clearTimeout(m);if(x==="pret")return fin();var m2=/^attends (\d+)$/.exec(x);if(m2){if(reel<0)try{var du=Date.now()-t0;if(du>5000)localStorage.setItem("arbre-reveil",du)}catch(e){}reel=+m2[1]}setTimeout(essai,m2?400:1500)},function(){hors=navigator.onLine===false;clearTimeout(m);setTimeout(essai,2000)})}
+etat({cache:"no-store",signal:a.signal}).then(function(x){hors=0;clearTimeout(m);if(x==="pret")return fin();var m2=/^attends (\d+)$/.exec(x);if(m2){if(reel<0&&!demo)try{var du=Date.now()-t0;if(du>5000)localStorage.setItem("arbre-reveil",du)}catch(e){}reel=+m2[1]}setTimeout(essai,m2?400:1500)},function(){hors=navigator.onLine===false;clearTimeout(m);setTimeout(essai,2000)})}
 essai();
 addEventListener("pageshow",function(e){if(e.persisted&&fini){fini=pret=joue=0;$("ouvre").disabled=false;essai()}});
 })();

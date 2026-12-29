@@ -2,7 +2,7 @@
 :root{--f:#EDF0F3;--t:#1c2a44;--d:#5b677c;--b:#7a5a3e;--v1:#4f8a5b;--v2:#79ad6f;--v3:#c79a3f;--s:#d5dbe3;--c:#fff;--ok:#dff0df;--k:#2f6b3d}
 @media (prefers-color-scheme:dark){:root{--f:#11161C;--t:#eef1f5;--d:#a3aebd;--b:#a98260;--v1:#5fa06d;--v2:#8fc383;--v3:#dcb25a;--s:#2a333f;--c:#1a212a;--ok:#1f3a28;--k:#34774a}}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
-body{background:var(--f);color:var(--t);font:17px/1.45 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+body.lit{justify-content:flex-start;height:auto;min-height:100%}body{background:var(--f);color:var(--t);font:17px/1.45 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
 svg{width:min(62vw,34vh,280px);height:auto;overflow:visible;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 h1{font:600 26px/1.2 Georgia,"Times New Roman",serif;margin:14px 0 4px}
 p{margin:0;color:var(--d)}#ph{font-size:15px;min-height:1.5em;transition:opacity .35s}
@@ -13,6 +13,7 @@ button{display:block;width:100%;min-height:48px;margin:8px 0 0;padding:10px 14px
 button:focus-visible{outline:3px solid var(--v1);outline-offset:2px}button.oui{border-color:var(--v1);background:var(--ok)}button.non{border-color:var(--v3);opacity:.75}button:disabled{color:var(--t);cursor:default}
 #sv,#ouvre{background:var(--k);border-color:var(--k);color:#fff;font-weight:600}#sv[hidden],#ouvre[hidden]{display:none}#ouvre{width:min(100%,360px);margin-top:14px}
 #sc{font-size:14px;margin-top:10px;min-height:1.5em}
+#nv{width:min(100%,360px);margin-top:20px;padding:14px 16px;border:1.5px solid var(--s);border-radius:16px;background:var(--c);text-align:left;animation:monte .5s ease-out}#nv[hidden]{display:none}#nv h2{font:600 18px/1.3 Georgia,"Times New Roman",serif;margin:0 0 8px}#nv ul{margin:0;padding:0;list-style:none}#nv li{font-size:15px;line-height:1.4;padding:7px 0 7px 20px;position:relative}#nv li+li{border-top:1px solid var(--s)}#nv li:before{content:"";position:absolute;left:2px;top:14px;width:9px;height:9px;border-radius:0 70% 0 70%;background:var(--v1)}#nv p{font-size:14px;margin-top:6px}@keyframes monte{from{opacity:0;transform:translateY(10px)}}
 .sec{animation:sec .5s}@keyframes sec{25%{transform:rotate(-3deg)}60%{transform:rotate(3deg)}}
 .br{fill:none;stroke:var(--b);stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:pousse 1.5s ease-out forwards}
 .fe{transform-box:fill-box;transform-origin:center;transform:scale(0);animation:eclot .7s cubic-bezier(.3,1.6,.5,1) forwards}
@@ -21,10 +22,11 @@ button:focus-visible{outline:3px solid var(--v1);outline-offset:2px}button.oui{b
 @keyframes pousse{to{stroke-dashoffset:0}}@keyframes eclot{to{transform:scale(1)}}
 @keyframes vent{from{transform:rotate(-1.2deg)}to{transform:rotate(1.4deg)}}
 @keyframes tombe{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(34px,175px) rotate(260deg)}}
-@media (prefers-reduced-motion:reduce){.br,.fe,.houp,.to,.sec{animation:none}.br{stroke-dashoffset:0}.fe{transform:none}}
+@media (prefers-reduced-motion:reduce){.br,.fe,.houp,.to,.sec,#nv{animation:none}.br{stroke-dashoffset:0}.fe{transform:none}}
 </style></head><body><svg id="ar" viewBox="20 10 260 275" aria-hidden="true"><ellipse cx="150" cy="274" rx="92" ry="7" fill="var(--s)"/><g id="se" style="transform-origin:150px 270px"><g class="houp"><g id="h"></g><g id="fr"></g></g></g><g id="chute"></g></svg>
 <h1 id="ti" role="status">L’arbre se réveille</h1><p id="ph">Touche-le, il réagit.</p><div id="ba"><div class="barre"><i id="bi"></i></div><span id="pc">0 %</span></div>
 <button id="ouvre" hidden>C’est prêt : ouvrir l’arbre</button>
+<section id="nv" hidden aria-label="Nouveautés"><h2></h2><ul></ul><p></p></section>
 <div id="jeu"><p id="qq"></p><div id="re"></div><button id="sv" hidden>Un autre métier</button><p id="sc" aria-live="polite">Dans les vieux actes, chacun a son métier.</p></div>
 <script>
 (function(){
@@ -59,6 +61,12 @@ mel(m.slice(1)).forEach(function(x){var b=document.createElement("button");b.tex
 var ok=x===m[1];if(ok){bon++;pomme()}$("sc").textContent=(ok?"Bravo, une pomme de plus ! ":"Raté, c’était l’autre. ")+bon+" sur "+vu+".";$("sv").hidden=false};R.appendChild(b)})}
 $("sv").onclick=pose;pose();
 setTimeout(function(){if(!fini)$("jeu").className="la"},1800);
+// Nouveautés depuis la dernière visite : la liste est lue sur GitHub, qui répond même quand le site dort
+(function(){var o=null;try{o=JSON.parse(localStorage.getItem("arbre-vu")||"null")}catch(e){}var v=o&&typeof o.v==="number"?o.v:null;if(v===null&&!demo)return;
+va1("https://raw.githubusercontent.com/jefilioll-hue/Magnitude/arbre/nouveautes.json",{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"}).then(function(r){return r.ok?r.json():[]}).then(function(l){if(!Array.isArray(l)||fini)return;
+var n=l.filter(function(m){return v!==null&&m.v>v}),t="Depuis ta dernière visite";if(!n.length){if(!demo)return;n=l.slice(0,1);t="Les dernières nouveautés"}
+var x=[];n.forEach(function(m){x=x.concat(m.t)});if(!x.length)return;var N=$("nv"),u=N.querySelector("ul");N.querySelector("h2").textContent=t;x.slice(0,3).forEach(function(y){var i=document.createElement("li");i.textContent=y;u.appendChild(i)});
+N.querySelector("p").textContent=x.length>3?"Et "+(x.length-3)+" autre"+(x.length>4?"s":"")+", à lire sur l’accueil.":"Tu les retrouveras sur l’accueil.";N.hidden=false;document.body.className="lit"}).catch(function(){})})();
 function va(){if(fini)return;fini=1;$("ouvre").disabled=true;dit("L’arbre s’ouvre.");var q=location.search.replace(/([?&])pret=1&?/,"$1").replace(/[?&]$/,"");location.replace("/"+(q?q+"&":"?")+"pret=1"+location.hash)}
 $("ouvre").onclick=va;
 // Prêt : on ouvre tout de suite, sauf si quelqu'un est en train de jouer

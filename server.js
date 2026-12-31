@@ -92,7 +92,8 @@ const FIXES=[
   ["  const notes=[p.nf?`<p class=\"nf\"><b>Acte cherché, non trouvé.</b> ${esc(p.nf)}</p>`:\"\"","  const notes=[p.nf?`<p class=\"nf\"><b>${/^son /.test(p.nf)?\"Reste à trouver :\":\"Acte cherché, non trouvé.\"}</b> ${esc(p.nf)}</p>`:\"\""],
   ["map(([k,v])=>`<li><div class=\"k\">${k}</div><div class=\"v\">${addrHtml(v)}</div></li>`)","map(([k,v])=>`<li><div class=\"k\">${k}</div><div class=\"v\">${typeof lignesHTML===\"function\"&&lignesHTML(k,v,p)||addrHtml(v)}</div></li>`)"],
   ["    if(y<1792) return \"Royaume de Sardaigne (États de Savoie)\";","    if(y<1720) return \"Duché de Savoie (États de Savoie)\";\n    if(y<1792) return \"Royaume de Sardaigne (États de Savoie)\";"],
-  ['title="Ouvrir dans Google Maps (adresse actuelle)">📍','title="Ouvrir dans Google Maps (adresse actuelle)">📍\u2060']
+  ['title="Ouvrir dans Google Maps (adresse actuelle)">📍','title="Ouvrir dans Google Maps (adresse actuelle)">📍\u2060'],
+  ['+(life.e-life.b):null;','+(typeof ageExact==="function"?ageExact(id,life):life.e-life.b):null;']
 ];
 function applyFixes(){
   const p=path.join(ROOT,'index.html'); let b=fs.readFileSync(p),n=0;
